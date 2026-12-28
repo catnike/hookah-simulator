@@ -75,6 +75,17 @@ export class View {
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.obj = workshop(this.scene);
+    // Materials on the cutaway shell must not clip other props sharing the finish.
+    for (const child of this.obj.bowl.children) {
+      if (
+        child instanceof T.Mesh &&
+        child.material instanceof T.MeshStandardMaterial &&
+        child !== this.obj.layer.surface
+      ) {
+        child.material = child.material.clone();
+        child.material.clipIntersection = true;
+      }
+    }
     this.configure(0, false);
   }
   configure(quality: number, reduced: boolean) {
@@ -153,7 +164,12 @@ export class View {
         m !== this.obj.layer.surface
       ) {
         m.material.clippingPlanes =
-          s === "side" ? [new T.Plane(new T.Vector3(0, 0, -1), 0.04)] : null;
+          s === "side"
+            ? [
+                new T.Plane(new T.Vector3(0, 0, -1), 0.04),
+                new T.Plane(new T.Vector3(0, -1, 0), floorY + 0.006),
+              ]
+            : null;
       }
     });
     this.renderer.localClippingEnabled = s === "side";
@@ -282,6 +298,11 @@ export class View {
     if (!ray.ray.intersectPlane(flat, v)) return { x: 4, z: 4 };
     if (!high) {
       const surface = ray.intersectObject(o.layer.surface, false)[0];
+      if (o.spire.visible) {
+        const peak = ray.intersectObject(o.spire, true)[0];
+        if (peak && (!surface || peak.distance < surface.distance))
+          return { x: 0, z: 0 };
+      }
       if (surface && surface.point.y > floorY + 0.001) v.copy(surface.point);
       const rim = ray.intersectObjects(
         o.bowl.children.filter(
@@ -318,7 +339,8 @@ export class View {
   }
   zone(x: number, y: number) {
     const p = this.local(x, y, 1.79);
-    if (p.x > 1.55 && p.x < 4.2 && Math.abs(p.z) < 2) return -1;
+    const tray = this.local(x, y, 0.17);
+    if (Math.hypot(tray.x - 2.72, (tray.z - 0.33) / 1.42) < 1.18) return -1;
     for (let i = 0; i < 6; i++) {
       const q = polar(0.699, i * 4);
       if (Math.hypot(p.x - q.x, p.z - q.z) < 0.376) return i;
@@ -420,6 +442,7 @@ export class View {
       }
     }
     this.renderer.render(this.scene, this.camera);
+    this.el.dataset.ready = this.moving ? "moving" : "still";
     const stats = this.renderer.info;
     this.el.dataset.stats = [
       stats.render.calls,

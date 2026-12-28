@@ -574,6 +574,30 @@ dialog .flex {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
 }
+.contact ~ main .tools .active {
+  outline: 2px solid white;
+}
+@media (max-height: 750px) and (orientation: portrait),
+  (max-height: 510px) and (orientation: landscape) {
+  .result {
+    padding-bottom: 22px;
+  }
+  .result .plot {
+    height: 24px;
+  }
+  .result .spread {
+    margin-bottom: 3px;
+  }
+  .result h2 {
+    margin: 0 0 6px;
+  }
+  .result p {
+    margin: 5px 0 0;
+  }
+  .result .full.gold {
+    margin-top: 7px;
+  }
+}
 .taken {
   background: repeating-linear-gradient(45deg, #282523 0 4px, #38332e 4px 6px);
 }

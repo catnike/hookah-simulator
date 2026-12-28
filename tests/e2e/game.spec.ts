@@ -8,7 +8,7 @@ const shot = async (page: Page, id: string) => {
     await page.screenshot({ path: process.env.SHOTS + "/" + id + ".png" });
 };
 async function settle(page: Page) {
-  await page.waitForTimeout(860);
+  await expect(page.locator("canvas")).toHaveAttribute("data-ready", "still");
 }
 async function begin(page: Page, touch: boolean, order = 0, quick = false) {
   const go = (id: string) => run(page, id, touch);
@@ -65,6 +65,7 @@ for (const [width, height, touch, good] of [
     const page = await browser.newPage({
       baseURL,
       viewport: { width, height },
+      deviceScaleFactor: process.env.SMOKE ? 0.65 : 1,
       hasTouch: touch,
       isMobile: touch,
     });
@@ -78,7 +79,7 @@ for (const [width, height, touch, good] of [
     });
     const go = (id: string) => run(page, id, touch);
     try {
-      await begin(page, touch, 0, width === 667 || width === 390);
+      await begin(page, touch, 0, !!process.env.SMOKE || width === 667 || width === 390);
       const tap = async (r: number, a: number) => {
         const [x, y] = coord(page, r, a);
         if (touch) await page.touchscreen.tap(x, y);
@@ -108,7 +109,7 @@ for (const [width, height, touch, good] of [
       await settle(page);
       await shot(page, "layout-" + width);
       await go("test");
-      if (width === 1366) {
+      if (width === 1366 && !process.env.SMOKE) {
         await page.waitForTimeout(2400);
         await shot(page, "test-" + width);
       }

@@ -322,6 +322,13 @@ export function bench(w: World): Result {
       p < 0.1
         ? "Добавьте волокна на пустые участки."
         : "Добавьте блок в свободную зону.";
+  } else if (
+    sources.length > 1 &&
+    metrics[2] < 0.49 &&
+    Math.max(...power) > avg(power) * 1.65
+  ) {
+    reason = "Блоки сосредоточены рядом. Пик";
+    next = "Перенесите блок к холодному сектору.";
   } else if (losses[worst] > 0 && worst !== 2) {
     const low = metrics[worst] < spec.ranges[worst][0];
     const thin = worst === 0 ? low : !low;

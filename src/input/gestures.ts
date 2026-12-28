@@ -25,6 +25,7 @@ export function gestures(
   const xy = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   function finish() {
     clearInterval(hold);
+    canvas.classList.remove("contact");
     path = undefined;
     if (mode === "stroke") end();
     view.indicate();
@@ -38,7 +39,7 @@ export function gestures(
   }
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onwheel = (e) => {
-    if (world() && world()?.stage !== "REPORT") {
+    if (!fingers.size && world() && world()?.stage !== "REPORT") {
       view.orbit(0, 0, Math.exp(-e.deltaY * 0.001));
       e.preventDefault();
     }
@@ -62,7 +63,10 @@ export function gestures(
     mode = "orbit";
     if (e.button === 2) return;
     if (w.stage === "PACK") {
-      if (pick.startsWith("mix") || pick === "fork") {
+      if (
+        Math.hypot(p.x, p.z) > 1.12 &&
+        (pick.startsWith("mix") || pick === "fork")
+      ) {
         action(pick === "fork" ? "move" : pick);
         mode = "";
         return;
@@ -76,6 +80,7 @@ export function gestures(
       path = new Path(p);
       view.indicate(p, ui.tool === "move" || ui.tool === "press");
       if (ui.tool !== "move") stroke(p);
+      if (e.pointerType === "touch") canvas.classList.add("contact");
       if (ui.tool === "press")
         hold = window.setInterval(() => {
           if (path && mode === "stroke") stroke(path.last, undefined, 0.36);
