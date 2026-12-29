@@ -28,8 +28,16 @@ export function replay(order: number, good: boolean) {
   } else run({ type: "add", p: polar(0.7, 1), strength: 1, tick: tick++ });
   run({ type: "cover", tick: tick++ });
   run({ type: "install", tick: tick++ });
-  for (const [id, zone] of (good ? [0, 2, 4] : [0]).entries())
+  for (const [id, zone] of (good ? [0, 2, 4] : [0]).entries()) {
+    for (const face of [2, 3]) {
+      for (const u of [0.25, 0.75])
+        for (const v of [0.25, 0.75])
+          for (let i = 0; i < 8; i++)
+            run({ type: "heat", target: { id, face, u, v }, tick: tick++ });
+      if (face === 2) run({ type: "flip", id, tick: tick++ });
+    }
     run({ type: "block", id, zone, tick: tick++ });
+  }
   run({ type: "test", tick: tick++ });
   run({ type: "finish", tick: tick++ });
   return w;

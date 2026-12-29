@@ -8,6 +8,29 @@ export class Sound {
       if (this.ctx.state === "suspended") void this.ctx.resume();
     } catch {}
   }
+  air?: AudioBufferSourceNode;
+  jet(on: boolean) {
+    if (this.air) {
+      this.air.stop();
+      this.air.disconnect();
+      this.air = undefined;
+    }
+    const a = this.ctx;
+    if (!on || !a || !this.volume) return;
+    this.play();
+    const source = (this.air = a.createBufferSource()),
+      buf = a.createBuffer(1, a.sampleRate, a.sampleRate),
+      d = buf.getChannelData(0);
+    let n = 0;
+    for (let i = 0; i < d.length; i++) {
+      n += 0.24 * (Math.random() - 0.5 - n);
+      d[i] = n * this.volume * 0.51;
+    }
+    source.buffer = buf;
+    source.loop = true;
+    source.connect(a.destination);
+    source.start();
+  }
   play(kind = "click") {
     const a = this.ctx;
     if (

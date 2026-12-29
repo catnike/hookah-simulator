@@ -32,6 +32,47 @@ async function place(page: Page, touch: boolean, zones: number[]) {
   const go = (id: string) => run(page, id, touch);
   await go("cover");
   await go("install");
+  if (!(await page.locator(".target").innerText()).includes("Свободный стол")) {
+    await go("entryTorch");
+    for (let id = 0; id < zones.length; id++) {
+      await go("pick" + id);
+      for (let side = 0; side < 2; side++) {
+        await go("burner");
+        for (let i = 0; i < 4; i++) {
+          await go("area" + i);
+          if (touch) {
+            const pad = page.locator("[data-act=hold]");
+            const box = (await pad.boundingBox())!;
+            const c = await page.context().newCDPSession(page);
+            await c.send("Input.dispatchTouchEvent", {
+              type: "touchStart",
+              touchPoints: [
+                { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+              ],
+            });
+            await page.waitForTimeout(330);
+            await c.send("Input.dispatchTouchEvent", {
+              type: "touchEnd",
+              touchPoints: [],
+            });
+            await c.detach();
+          } else {
+            await page.keyboard.down("Space");
+            await page.waitForTimeout(340);
+            await page.keyboard.up("Space");
+          }
+        }
+        await expect(page.locator("#pct" + side)).toHaveText("100%");
+        if (!side) {
+          await go("grip");
+          await go("flip");
+          await expect(page.locator(".faceRow.upper")).toContainText("B");
+        }
+      }
+      await expect(page.locator("#condition")).toHaveText("Готов");
+    }
+    await go("leave");
+  }
   for (const [i, z] of zones.entries()) {
     await go("blocks");
     await go("block" + i);
@@ -79,7 +120,12 @@ for (const [width, height, touch, good] of [
     });
     const go = (id: string) => run(page, id, touch);
     try {
-      await begin(page, touch, 0, !!process.env.SMOKE || width === 667 || width === 390);
+      await begin(
+        page,
+        touch,
+        0,
+        !!process.env.SMOKE || width === 667 || width === 390,
+      );
       const tap = async (r: number, a: number) => {
         const [x, y] = coord(page, r, a);
         if (touch) await page.touchscreen.tap(x, y);

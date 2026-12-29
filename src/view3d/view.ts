@@ -1,3 +1,4 @@
+import { trayX, trayZ, lane, baseY } from "./coals";
 import * as T from "three";
 import { workshop } from "./workshop";
 import {
@@ -11,6 +12,7 @@ import {
 } from "../core/world";
 import { floorY, rimY, surfaceY } from "./layer";
 export type Shot =
+  | "coal"
   | "entry"
   | "order"
   | "top"
@@ -200,6 +202,23 @@ export class View {
       y,
       hero ? -0.075 : 0,
     ];
+    if (s === "coal") {
+      const compact = innerWidth < 740 && innerHeight > 510;
+      this.target = [
+        0.99,
+        Math.max(
+          short ? 2.54 : compact ? 2.86 : 3.18,
+          (short ? 5.45 : 4.08) / aspect,
+        ),
+        baseY,
+        short ? 0.337 : 0.5,
+        short ? 0.501 : compact ? 0.404 : 0.435,
+        Math.PI / 2,
+        trayX,
+        trayZ,
+      ];
+    } else this.target.push(0, 0);
+    this.el.dataset.ready = "moving";
     this.moving = true;
     if (instant || !this.pose.length || this.reduced) {
       this.pose = this.target.slice();
@@ -216,7 +235,9 @@ export class View {
       h + d * Math.sin(e),
       d * Math.cos(a) * Math.cos(e),
     );
-    cam.lookAt(0, h, 0);
+    cam.position.x += this.pose[6];
+    cam.position.z += this.pose[7];
+    cam.lookAt(this.pose[6], h, this.pose[7]);
     cam.zoom = this.zoom;
     cam.setViewOffset(
       innerWidth,
@@ -263,27 +284,22 @@ export class View {
       v.material instanceof T.MeshBasicMaterial &&
         v.material.color.set(selected < 0 ? "#d8c09b" : "#ffb542");
     });
+    o.tools.sync(w);
     o.blocks.forEach((b, i) => {
+      if (!b.visible) return;
       const z = mounted ? w.blocks[i] : -1,
         p = polar(0.699, z * 4);
       b.position.set(
-        z < 0 ? 3.14 - 0.16 * i : p.x,
-        (z < 0 ? 0.309 : 1.968) + (selected === i ? 0.225 : 0),
-        z < 0 ? -0.44 + i * 0.489 : p.z,
+        z < 0 ? trayX : p.x,
+        (z < 0 ? baseY : 1.97) + (selected === i ? 0.225 : 0),
+        z < 0 ? lane(i, w.blocks.length) : p.z,
       );
     });
     o.sector.visible = sector >= 0;
     o.sector.rotation.y = (-sector * TAU) / 24;
     o.map.visible = s === "REPORT";
     if (o.map.visible) o.heat(w.results[0].map);
-    o.glow.position.set(
-      mounted ? -0.2 : 0.2,
-      mounted ? 1.97 : 0.48,
-      mounted ? -0.3 : -0.41,
-    );
-    o.glow.intensity = mounted ? 0 : 1.6;
-    o.coal.emissiveIntensity = 1.55;
-    o.coal.color.set("#aa9488");
+
     o.bubbles.visible = false;
     this.dirty = true;
   }
@@ -414,8 +430,10 @@ export class View {
         o.bubbles.setMatrixAt(i, dummy.matrix);
       }
       o.bubbles.instanceMatrix.needsUpdate = true;
-      o.coal.emissiveIntensity = 2.3 + Math.sin(t * 21) * 0.73 + t * 1.1;
-      o.coal.color.setScalar(0.25 + t * 0.65);
+      o.blocks.forEach(
+        (b, i) =>
+          (b.material.uniforms.power.value = this.world.blocks[i] >= 0 ? t : 0),
+      );
       this.dirty = true;
     }
     if (!this.dirty) return;

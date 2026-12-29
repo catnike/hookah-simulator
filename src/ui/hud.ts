@@ -56,10 +56,11 @@ export type UI = {
 export function reading(w: World) {
   return `Заполнение <b>${percent(fill(w))}</b> &nbsp;·&nbsp; ${mixes[w.mix]} <b>${Math.round(w.stock[w.mix])}</b>`;
 }
+import { status } from "../core/coal";
 const choices = (
   w: World,
   u: UI,
-) => `<div class="blocks"><div class="flex">${w.blocks.map((z, i) => btn("block" + i, `Блок ${i + 1} · ${z < 0 ? "поднос" : z + 1}`, "", u.selected === i ? "active" : "")).join("")}</div>
+) => `<div class="blocks"><div class="flex">${w.blocks.map((z, i) => btn("block" + i, `Блок ${i + 1} · ${z < 0 ? (status(w.coals[i]).ready ? "готов" : "поднос") : z + 1}`, "", u.selected === i ? "active" : "")).join("")}</div>
 ${u.selected >= 0 ? `<div class="flex slots">${Array.from({ length: 6 }, (_, i) => btn("zone" + i, "" + (i + 1), "", w.blocks.includes(i) ? "taken" : "")).join("")}</div>${btn("park", "На поднос", "back", "link")}` : ""}</div>`;
 export function panel(w: World, u: UI) {
   const o = orders[w.order],
@@ -72,7 +73,7 @@ ${u.goal ? `<div class="goal">${o.goal}${o.ranges.map((r, i) => `<div class="spr
     "Проведите по дну. Цель заполнения 45–72%.",
     "Поправьте слой вилкой или переходите к крышке.",
     "Установите крышку на венчик.",
-    "Выберите блок, затем место на крышке.",
+    "Откройте горелку и подготовьте обе стороны блока.",
     "Запустите импульс, когда закончите.",
   ][u.lesson];
   if (s === "REPORT") return report(w);
@@ -92,11 +93,15 @@ ${u.goal ? `<div class="goal">${o.goal}${o.ranges.map((r, i) => `<div class="spr
       btn("install", "Установить", "lid", "gold");
   if (s === "HEAT_LAYOUT")
     deck =
+      small("undo", "Отменить", "undo") +
       btn("edit", "Снять крышку", "back") +
       btn(
         "blocks",
         u.selected < 0
-          ? "Щипцы · " + w.blocks.filter((z) => z >= 0).length + "/3"
+          ? "Щипцы · " +
+              w.blocks.filter((z) => z >= 0).length +
+              "/" +
+              w.blocks.length
           : "Блок " + (u.selected + 1),
         "tongs",
         u.selected >= 0 ? "active" : "",
@@ -104,6 +109,9 @@ ${u.goal ? `<div class="goal">${o.goal}${o.ranges.map((r, i) => `<div class="spr
       btn("test", "Импульс стенда", "pulse", "gold");
   return (
     top +
+    (s === "PACK" || s === "HEAT_LAYOUT"
+      ? btn("entryTorch", "Горелка", "flame")
+      : "") +
     `<aside>${u.precise && s === "PACK" ? exact : lesson ? `<div class="lesson dark">${lesson}${btn("skip", "Пропустить", "", "link")}</div>` : ""}<div class="deck dark">${deck}</div></aside>`
   );
 }
@@ -130,8 +138,8 @@ ${btn("mute", s.mute ? "Включить звук" : "Выключить зву�
 <p>Качество графики</p><div class="flex">${["Авто", "Экономный", "Обычный"].map((n, i) => btn("quality" + i, n, "", i === s.quality ? "active" : "")).join("")}</div>`,
     items: `<h2>Предметы</h2><p>Смесь · Остаток</p><div class="flex">${mixes.map((n, i) => btn("mix" + i, n + " · " + Math.round(w.stock[i]), "", i === w.mix ? "active" : "")).join("")}</div>
 <p>Чаша</p><div class="flex">${profiles.map((n, i) => btn("change" + i, n, i ? "spire" : "bowl", i === +w.spire ? "active" : "")).join("")}</div>${w.order !== 3 ? "<p>Профиль задан заказом.</p>" : ""}`,
-    camera: `<h2>Камера</h2>${["Рабочий вид", "Сверху", "Сбоку", "Общий"].map((n, i) => btn(["work", "top", "side", "wide"][i], n, "camera", "full")).join("")}<p>Вращайте сцену за фон. Для масштаба используйте два пальца или колесо.</p>`,
-    blocks: `<h2>Щипцы</h2><p>${u.selected < 0 ? "Выберите блок на подносе или крышке." : "Выберите зону. Нумерация по часовой стрелке от правого края на виде сверху."}</p>${choices(w, u)}`,
+    camera: `<h2>Камера</h2>${["PACK", "HEAT_LAYOUT"].includes(w.stage) ? btn("entryTorch", "Уголь / розжиг", "flame", "full") : ""}${["Рабочий вид", "Сверху", "Сбоку", "Общий"].map((n, i) => btn(["work", "top", "side", "wide"][i], n, "camera", "full")).join("")}<p>Вращайте сцену за фон. Для масштаба используйте два пальца или колесо.</p>`,
+    blocks: `<h2>Щипцы</h2>${btn("entryTorch", "К горелке", "flame", "full")}<p>${u.selected < 0 ? "Выберите блок на подносе или крышке." : "Выберите зону. Нумерация по часовой стрелке от правого края на виде сверху."}</p>${choices(w, u)}`,
     resetProfile:
       "<h2>Сменить чашу?</h2><p>Текущая укладка будет сброшена.</p>" +
       btn("confirmProfile", "Сменить чашу", "", "gold full"),

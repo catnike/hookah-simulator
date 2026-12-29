@@ -45,6 +45,15 @@ export type Result = {
   next: string;
   history: Frame[];
 };
+import {
+  fresh,
+  flip,
+  contact,
+  cool,
+  status,
+  missing,
+  type Contact,
+} from "./coal";
 export type Stage = "PACK" | "COVER" | "HEAT_LAYOUT" | "BENCH_TEST" | "REPORT";
 export function start(order = 0, spire = order === 1, seed = 217) {
   return {
@@ -60,7 +69,8 @@ export function start(order = 0, spire = order === 1, seed = 217) {
     })),
     stock: [160, 160],
     mix: 0,
-    blocks: [-1, -1, -1],
+    blocks: series(orders[order].blocks, () => -1),
+    coals: series(orders[order].blocks, (i) => fresh(i)),
     results: [] as Result[],
     tick: 0,
   };
@@ -78,6 +88,8 @@ export type Stroke = {
 };
 export type Command =
   | Stroke
+  | { type: "heat"; target: Contact | null; tick: number }
+  | { type: "flip"; id: number; tick: number }
   | {
       type:
         | "cover"
@@ -175,6 +187,19 @@ export function reduce(
   const w = { ...world, tick: c.tick },
     s = w.stage,
     t = c.type;
+  if (c.type === "flip" || c.type === "heat") {
+    if (s !== "PACK" && s !== "HEAT_LAYOUT") return fail("Поднос недоступен");
+    const id = c.type === "flip" ? c.id : c.target?.id;
+    if (id !== undefined && (!Number.isInteger(id) || w.blocks[id] !== -1))
+      return fail("Верните блок на поднос");
+    if (c.type === "flip")
+      w.coals = w.coals.map((b) => (b.id === id ? flip(b) : b));
+    else
+      w.coals = w.coals.map((b) =>
+        c.target && b.id === id ? contact(cool(b), c.target) : cool(b),
+      );
+    return { world: w, error: "" };
+  }
   if ("p" in c && s === "PACK") {
     w.grid = world.grid.map((v) => ({ ...v }));
     w.stock = [...world.stock];
@@ -202,11 +227,14 @@ export function reduce(
     t === "block" &&
     "zone" in c &&
     s === "HEAT_LAYOUT" &&
-    [0, 1, 2].includes(c.id) &&
+    Number.isInteger(c.id) &&
+    !!w.coals[c.id] &&
     Number.isInteger(c.zone) &&
     c.zone >= -1 &&
     c.zone < 6
   ) {
+    if (c.zone !== -1 && w.order !== 3 && !status(w.coals[c.id]).ready)
+      return fail(missing(w.coals[c.id]));
     if (c.zone !== -1 && w.blocks.includes(c.zone))
       return fail("Место занято. Выберите свободный круг.");
     w.blocks = [...w.blocks];
@@ -214,6 +242,8 @@ export function reduce(
   } else if (t === "test" && s === "HEAT_LAYOUT") {
     if (!w.blocks.some((i) => i >= 0))
       return fail("Перенесите блок с подноса на крышку");
+    const bad = w.coals.find((b) => w.blocks[b.id] >= 0 && !status(b).ready);
+    if (w.order !== 3 && bad) return fail(missing(bad));
     w.stage = "BENCH_TEST";
   } else if (t === "finish" && s === "BENCH_TEST") {
     w.results = [bench(w), ...w.results.slice(0, 1)];
@@ -224,7 +254,7 @@ export function reduce(
   )
     w.stage = "HEAT_LAYOUT";
   else if (t === "edit" && ["REPORT", "COVER", "HEAT_LAYOUT"].includes(s)) {
-    w.blocks = [-1, -1, -1];
+    w.blocks = w.blocks.map(() => -1);
     w.stage = "PACK";
   } else return fail("Завершите текущий этап");
   return { world: w, error: "" };
@@ -244,7 +274,9 @@ export const highest = (a: number[]) => a.indexOf(Math.max(...a));
 export function bench(w: World): Result {
   const spec = orders[w.order],
     p = fill(w),
-    sources = w.blocks.filter((z) => z >= 0);
+    sources = w.blocks
+      .map((z, id) => ({ z, strength: status(w.coals[id]).power }))
+      .filter((s) => s.z >= 0);
   const sectors = series(24, (i) =>
     series(6, (j) => w.grid[i + 24 * j]).filter((v) => v.depth),
   );
@@ -261,8 +293,10 @@ export function bench(w: World): Result {
   );
   const power = sectors.map((a, i) => {
     const flux = sum(
-      sources.map((z) =>
-        Math.exp(2.2 * (Math.cos(((i + 0.5 - z * 4) * TAU) / 24) - 1)),
+      sources.map(
+        ({ z, strength }) =>
+          strength *
+          Math.exp(2.2 * (Math.cos(((i + 0.5 - z * 4) * TAU) / 24) - 1)),
       ),
     );
     const contact = Math.max(0, ...a.map((v) => height(v) - 0.85));
@@ -316,7 +350,10 @@ export function bench(w: World): Result {
   let hot = highest(temp),
     reason = "Самый сильный отклик",
     next = "Переставьте блок и сравните отклик.";
-  if (weak && w.order !== 3) {
+  if (w.order === 3 && sources.some((s) => s.strength < 1)) {
+    reason = "Неполная подготовка. Пик";
+    next = "Верните блок на поднос и проверьте обе стороны.";
+  } else if (weak && w.order !== 3) {
     reason = "Слабый отклик. Пик";
     next =
       p < 0.1

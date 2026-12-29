@@ -1,7 +1,12 @@
 import { capacity, mass, start, sum, type World } from "../core/world";
-export const KEY = "chasha:v1";
+import { fresh, valid, status } from "../core/coal";
+import { orders } from "./orders";
+export const KEY = "chasha:v2";
 export const initial = () => ({
-  version: 1,
+  version: 2,
+  tray: false,
+  coalId: 0,
+  grip: false,
   game: null as World | null,
   best: [0, 0, 0],
   volume: 0.55,
@@ -18,8 +23,18 @@ const vector = (v: number[], n: number, max = 1) =>
 export function parse(json: string) {
   const s: Save = JSON.parse(json),
     w = s.game;
+  if (s.version === 1) {
+    s.version = 2;
+    s.tray = false;
+    s.coalId = 0;
+    s.grip = false;
+    if (w) w.coals = w.blocks.map((z, i) => fresh(i, z >= 0));
+  }
   if (
-    s.version !== 1 ||
+    s.version !== 2 ||
+    typeof s.tray !== "boolean" ||
+    typeof s.grip !== "boolean" ||
+    !int(s.coalId, Math.max(...orders.map((o) => o.blocks)) - 1) ||
     !vector(s.best, 3, 100) ||
     !range(s.volume) ||
     ![s.tutorial, s.mute, s.reduced].every((v) => typeof v === "boolean") ||
@@ -57,7 +72,13 @@ export function parse(json: string) {
       throw Error();
   if (
     !Array.isArray(w.blocks) ||
-    w.blocks.length !== 3 ||
+    w.blocks.length !== orders[w.order].blocks ||
+    !Array.isArray(w.coals) ||
+    w.coals.length !== w.blocks.length ||
+    !w.coals.every(
+      (b, i) =>
+        valid(b, i) && (w.order === 3 || w.blocks[i] < 0 || status(b).ready),
+    ) ||
     !w.blocks.every(
       (n, i) =>
         n === -1 ||
@@ -102,13 +123,23 @@ export function parse(json: string) {
   return s;
 }
 export class Undo {
-  stack: World[] = [];
-  push(w: World) {
-    this.stack.push(w);
+  stack: { w: World; kind: "pack" | "coal" | "block" }[] = [];
+  push(w: World, kind: "pack" | "coal" | "block" = "pack") {
+    this.stack.push({ w, kind });
     if (this.stack.length > 20) this.stack.shift();
   }
   pop(w: World) {
-    const v = this.stack.pop();
-    return v ? { ...w, grid: v.grid, stock: v.stock } : w;
+    while (this.stack.length) {
+      const { w: v, kind } = this.stack[this.stack.length - 1];
+      if (kind === "pack" && w.stage !== "PACK") return w;
+      this.stack.pop();
+      if (kind === "block" && w.stage !== "HEAT_LAYOUT") continue;
+      return kind === "pack"
+        ? { ...w, grid: v.grid, stock: v.stock }
+        : kind === "block"
+          ? { ...w, blocks: v.blocks }
+          : { ...w, coals: v.coals };
+    }
+    return w;
   }
 }

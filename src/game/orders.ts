@@ -1,5 +1,6 @@
 export type Range = [number, number];
 type Order = {
+  blocks: number;
   name: string;
   goal: string;
   ranges: Range[];
@@ -8,6 +9,7 @@ type Order = {
 };
 export const orders: Order[] = [
   {
+    blocks: 3,
     name: "Первая смена",
     goal: "Соберите ровный слой из «Янтаря» и проверьте поток.",
     ranges: [
@@ -19,6 +21,7 @@ export const orders: Order[] = [
     min: 0.31,
   },
   {
+    blocks: 3,
     name: "Свободный ход",
     goal: "Сохраните высокий поток. Найдите плотный участок.",
     ranges: [
@@ -30,6 +33,7 @@ export const orders: Order[] = [
     min: 0.29,
   },
   {
+    blocks: 3,
     name: "Без перекоса",
     goal: "Добейтесь одинакового отклика во всех секторах.",
     ranges: [
@@ -41,6 +45,7 @@ export const orders: Order[] = [
     min: 0.32,
   },
   {
+    blocks: 3,
     name: "Свободный стол",
     goal: "Смешивайте волокна и сравнивайте два последних испытания.",
     ranges: [],

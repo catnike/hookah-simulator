@@ -1,4 +1,6 @@
 const paths: Record<string, string> = {
+  flame:
+    "M12 2c1 6-7 7-7 13a7 7 0 0 0 14 0c0-3-1-6-3-8l-1 4c0-4-1-7-3-9ZM12 13q-6 7 0 8 6-1 0-8",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   back: "M20 12H4m6-6-6 6 6 6",
   down: "m6 9 6 6 6-6",

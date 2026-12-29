@@ -1,6 +1,6 @@
+import { Tools, lane, trayX } from "./coals";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import * as M from "./materials";
 import { fibers, refresh, tuft, rimY, floorY, Layer } from "./layer";
 import { polar, series, TAU } from "../core/world";
@@ -675,7 +675,7 @@ export function workshop(scene: T.Scene) {
   });
   const tray = group(scene, 2.72, 0, 0.33);
   shadow(tray, 0.07, 0.07, 1.63, 2.15);
-  lathe(tray, steel, [
+  lathe(tray, std("#978c7e", 0.48, 0.72, steel.map), [
     [0, 0.025],
     [1, 0.025],
     [1.092, 0.11],
@@ -688,31 +688,17 @@ export function workshop(scene: T.Scene) {
   ring(tray, brass, 1.112, 0.014, 0.193).scale.y = 1.42;
   for (const r of [0.87, 0.9, 0.935])
     ring(tray, bronze, r, 0.006, 0.102).scale.y = 1.42;
-  const coalTex = M.ember(),
-    coal = std("#b8a69c", 0.87, 0, coalTex);
-  coal.emissiveMap = coalTex;
-  coal.emissive.set("#ff591d");
-  coal.bumpMap = coalTex;
-  coal.bumpScale = 0.032;
-  const blocks = series(3, (i) => {
-    const b = mesh(
-      scene,
-      new RoundedBoxGeometry(0.397, 0.385, 0.391, 2, 0.042),
-      coal,
-    );
-    b.rotation.y = 0.25 + i * 0.85;
-    b.userData.pick = "block" + i;
-    return b;
+  const tools = new Tools(scene),
+    blocks = tools.blocks;
+  blocks.forEach((b, i) => {
+    const z = lane(i, blocks.length) - 0.33;
+    cyl(tray, dark, 0.328, 0.014, 0.106, trayX - 2.72, z);
+    ring(tray, brass, 0.318, 0.006, 0.116, trayX - 2.72, z);
+    shadow(tray, trayX - 2.72, z, 0.335, 0.326, 0.119);
   });
-  const glow = put(
-    tray,
-    new T.PointLight("#ff550d", 2.2, 1.89, 2),
-    0.2,
-    0.48,
-    -0.41,
-  );
-  const tongs = group(tray, -0.19, 0.208, 0.22);
-  tongs.rotation.y = 0.32;
+  const tongs = group(tray, -0.48, 0.184, 0.07);
+  tongs.scale.set(0.85, 1, 0.91);
+  tongs.rotation.y = 0.025;
   tongs.userData.pick = "tongs";
   for (const k of [-1, 1]) {
     const arm = box(tongs, steel, 0.047, 0.155, 2.09, k * 0.144, 0, 0);
@@ -769,8 +755,8 @@ export function workshop(scene: T.Scene) {
     lid,
     zones,
     blocks,
-    coal,
-    glow,
+    tools,
+    tongs,
     bubbles,
     tool,
     marker,

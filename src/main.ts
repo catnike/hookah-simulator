@@ -1,4 +1,7 @@
 import "./ui/style.css";
+import { Preparation } from "./input/preparation";
+import { trayPanel, refreshTray } from "./ui/tray";
+import { status, missing } from "./core/coal";
 import {
   bench,
   fill,
@@ -45,7 +48,7 @@ function boot() {
       "Прогресс сохранится только до закрытия страницы";
   };
   try {
-    const data = localStorage.getItem(KEY);
+    const data = localStorage.getItem(KEY) ?? localStorage.getItem("chasha:v1");
     if (data) save = parse(data);
   } catch {
     broken = true;
@@ -91,6 +94,18 @@ function boot() {
     goal: false,
     lesson: -1,
   };
+  const tray = new Preparation(
+    view,
+    audio,
+    () => w,
+    (next) => {
+      w = next;
+      update();
+    },
+    () => undo,
+    () => render(),
+    notify,
+  );
   function notify(msg: string) {
     const n = el(dialog ? "#message" : "#notice");
     n.textContent = msg;
@@ -99,10 +114,12 @@ function boot() {
   }
   function close() {
     if (modal.open) modal.close();
+    modal.replaceChildren();
     dialog = "";
     lastFrame = performance.now();
   }
   function show(key: string) {
+    tray.cancel();
     dialog = key;
     modal.innerHTML = popup(key, w, ui, save);
     if (!modal.open) modal.showModal();
@@ -110,6 +127,9 @@ function boot() {
   }
   function update() {
     save.game = w;
+    save.coalId = tray.id;
+    save.grip = tray.grip;
+    save.tray = tray.open;
     persist();
   }
   function highlight() {
@@ -124,13 +144,17 @@ function boot() {
         : "";
     const playing = screen === "game",
       report = playing && w.stage === "REPORT";
-    document.body.className = report ? "report" : screen;
+    document.body.className = tray.open ? "tray" : report ? "report" : screen;
     hud.innerHTML =
       screen === "entry"
         ? entry(save)
         : screen === "order"
           ? order(id, spire, save)
-          : panel(w, ui);
+          : tray.open
+            ? trayPanel(w, tray)
+            : panel(w, ui);
+    if (tray.open) refreshTray(w, tray);
+    if (playing) update();
     view.set(
       playing ? w : start(id, spire),
       report ? w.results[0].hot : -1,
@@ -158,6 +182,14 @@ function boot() {
       tool: "add",
       lesson: !w.order && save.tutorial && w.stage === "PACK" ? 0 : -1,
     });
+    tray.cancel();
+    tray.open = false;
+    tray.restore();
+    tray.id = resume ? save.coalId : 0;
+    if (resume && save.tray && ["PACK", "HEAT_LAYOUT"].includes(w.stage)) {
+      tray.enter(tray.id, save.grip);
+      return;
+    }
     if (!resume) view.turn();
     update();
     render(
@@ -195,9 +227,26 @@ function boot() {
     if (r.error) {
       notify(r.error);
       if (r.sector !== undefined) view.set(w, r.sector);
+      if (c.type === "block" && w.order !== 3 && !status(w.coals[c.id]).ready) {
+        close();
+        ui.selected = -1;
+        tray.enter(c.id);
+        notify(r.error);
+      }
+      if (c.type === "test" && w.order !== 3 && !w.blocks.some((z) => z >= 0)) {
+        const b =
+          w.coals.find((b) => status(b).state === "partial") ??
+          w.coals.find((b) => !status(b).ready && status(b).state !== "cold") ??
+          w.coals.find((b) => !status(b).ready);
+        if (b && !w.coals.some((v) => status(v).ready)) {
+          tray.enter(b.id);
+          notify(missing(b));
+        }
+      }
       return;
     }
     const old = w.stage;
+    if (c.type === "block") undo.push(w, "block");
     w = r.world;
     close();
     if (c.type === "block") {
@@ -248,8 +297,31 @@ function boot() {
   }
   function action(a: string) {
     if (!a) return;
+    if (a === "entryTorch") {
+      const i =
+        ui.selected >= 0
+          ? ui.selected
+          : (w.coals.find((b) => w.blocks[b.id] === -1 && !status(b).ready)
+              ?.id ?? 0);
+      close();
+      ui.selected = -1;
+      ui.precise = false;
+      tray.enter(i);
+      return;
+    }
+    if (!dialog && tray.handle(a)) return;
+    if (a === "transfer") {
+      ui.selected = tray.id;
+      render();
+      show("blocks");
+      return;
+    }
+    if (a === "returnTray") {
+      dispatch({ type: "block", id: tray.id, zone: -1, tick: w.tick + 1 });
+      return;
+    }
     audio.unlock();
-    if (a !== "test")
+    if (a !== "test" && a !== "hold")
       audio.play(
         ["install", "block", "finish"].includes(a) ? "metal" : "click",
       );
@@ -277,6 +349,7 @@ function boot() {
       return;
     }
     if (a === "entry") {
+      if (tray.open) tray.leave();
       if (w.stage === "BENCH_TEST") dispatch({ type: "stop", tick });
       close();
       screen = "entry";
@@ -291,6 +364,7 @@ function boot() {
       a = "orders";
     }
     if (a === "orders") {
+      if (tray.open) tray.leave();
       close();
       screen = "order";
       id = w.order;
@@ -326,6 +400,7 @@ function boot() {
     }
     if (["top", "work", "wide", "side"].includes(a)) {
       close();
+      if (tray.open) tray.leave();
       view.aim(a as Shot);
       if (w.stage === "PACK") {
         view.obj.plane.visible = true;
@@ -342,10 +417,14 @@ function boot() {
       ui.lesson = -1;
       save.tutorial = false;
       persist();
-    } else if (a === "undo" && w.stage === "PACK") {
+    } else if (a === "undo" && ["PACK", "HEAT_LAYOUT"].includes(w.stage)) {
       if (!undo.stack.length) notify("Нет завершённых штрихов");
       else {
+        const prev = w;
         w = undo.pop(w);
+        if (prev === w) notify("Для отмены укладки снимите крышку");
+        tray.restore();
+        ui.selected = -1;
         update();
       }
     } else if (a.startsWith("change")) {
@@ -415,7 +494,7 @@ function boot() {
   const cancel = gestures(
     view,
     ui,
-    () => (screen === "game" && !dialog ? w : undefined),
+    () => (screen === "game" && !dialog && !tray.open ? w : undefined),
     action,
     notify,
     stroke,
@@ -445,6 +524,17 @@ function boot() {
   const kbdEnter = (e: KeyboardEvent) => e.key === "Enter";
   window.addEventListener("keydown", (e) => {
     if (dialog || e.target instanceof HTMLInputElement) return;
+    if (tray.keyDown(e, action)) return;
+    if (
+      screen === "game" &&
+      w.stage === "HEAT_LAYOUT" &&
+      (e.ctrlKey || e.metaKey) &&
+      e.code === "KeyZ"
+    ) {
+      e.preventDefault();
+      action("undo");
+      return;
+    }
     if (kbdEnter(e) && document.activeElement === document.body) {
       const step =
         screen === "entry"
@@ -502,12 +592,18 @@ function boot() {
       action("apply");
     }
   });
+  window.addEventListener("blur", () => {
+    tray.cancel();
+    flush();
+  });
   window.addEventListener("resize", () => {
+    tray.cancel();
     cancel();
     view.resize();
     highlight();
   });
   document.addEventListener("visibilitychange", () => {
+    tray.cancel();
     cancel();
     flush();
     lastFrame = performance.now();
@@ -517,11 +613,13 @@ function boot() {
     } else view.dirty = true;
   });
   window.addEventListener("pagehide", () => {
+    tray.cancel();
     cancel();
     flush();
   });
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
+    tray.cancel();
     cancel();
     flush();
     close();
@@ -547,6 +645,7 @@ function boot() {
         if (elapsed >= 6000 || save.reduced) action("finish");
         else t = elapsed / 6000;
       }
+      if (screen === "game") tray.frame(dt);
       view.draw(dt, t);
     }
     requestAnimationFrame(frame);
