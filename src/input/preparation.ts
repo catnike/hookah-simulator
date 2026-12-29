@@ -153,7 +153,11 @@ export class Preparation implements Tray {
     window.addEventListener("keyup", (e) => {
       if (e.code === "Space") {
         this.key = false;
-        if (this.active === "key") this.release();
+        if (this.active === "key") {
+          // A whole press can fall between animation frames on a slow GPU.
+          this.advance(performance.now());
+          this.release();
+        }
       }
     });
     canvas.addEventListener(
@@ -348,6 +352,7 @@ export class Preparation implements Tray {
     if (/^[1-9]$/.test(e.key) && +e.key <= this.world().blocks.length)
       a = "pick" + (+e.key - 1);
     if (e.key.startsWith("Arrow")) {
+      if (this.active === "key") this.advance(performance.now());
       const step = e.key === "ArrowRight" || e.key === "ArrowLeft" ? 1 : 2;
       this.area ^= step;
       this.point = this.target();

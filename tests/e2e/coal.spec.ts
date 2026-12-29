@@ -230,6 +230,28 @@ test("keyboard preparation through report", async ({ page: p }) => {
   await tab("entryTorch");
   await stage(p);
   await key("2");
+  // Hold a key entirely between two frames. Leave input and real time running.
+  await p.evaluate(async () => {
+    const raf = window.requestAnimationFrame.bind(window);
+    const pending: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (cb) => pending.push(cb);
+    await new Promise<void>((done) => raf(() => done()));
+    window.addEventListener(
+      "resumeFrames",
+      () => {
+        window.requestAnimationFrame = raf;
+        pending.forEach((cb) => raf(cb));
+      },
+      { once: true },
+    );
+  });
+  await p.keyboard.down("Space");
+  await p.waitForTimeout(330);
+  await p.keyboard.up("Space");
+  await p.evaluate(() => window.dispatchEvent(new Event("resumeFrames")));
+  await expect(p.locator("#pct0")).not.toHaveText("0%");
+  await key("Control+z");
+  await expect(p.locator("#pct0")).toHaveText("0%");
   for (const side of ["A", "B"]) {
     await p.keyboard.down("Space");
     for (const k of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {
